@@ -32,7 +32,10 @@
   const group=(x,y,content,scale=1)=>`<g transform="translate(${x} ${y}) scale(${scale})">${content}</g>`;
   const shapes={
     sleep:'M21 14.8A9.5 9.5 0 0 1 9.2 3a9.5 9.5 0 1 0 11.8 11.8Z M16 3v6 M13 6h6 M21 9v3 M19.5 10.5h3',
+    checkedHeart:'M12 21L4 13C-2 6 6 0 12 6C18 0 26 6 20 13Z M8 11L11 14L16 9',
+    hrv:'M1 12H5L8 5L11 20L15 2L18 17L20 12H23',
     heart:'M3 10C1 4 8 1 12 6C16 1 23 4 21 10 M4 15L12 22 20 15 M1 12H7L9.5 8L13 16L16 11L17 12H23',
+    flame:'M12 22C3 22 2 13 7 8Q7 12 10 12C8 7 13 6 12 2Q19 6 17 12Q20 11 19 8C24 15 19 22 12 22Z M10 18Q10 15 13 13Q17 19 12 19',
     oxygen:'M12 1C10 5 4 10 4 15a8 8 0 0 0 16 0C20 10 14 5 12 1Z M8 14C8 16.5 9 18 11 18.5',
     steps:'M3 12Q1 6 4 3Q8 -1 10 5Q11 9 9 12Z M4 15H9V17Q7 21 5 18Z M15 16Q12 11 15 7Q19 2 21 9L20 16Z M15 19H20L19 22Q16 24 15 21Z'
   };
@@ -49,7 +52,6 @@
   function battery(x,y){
     return group(x,y,rect(0,0,26,14,3,'none',ink,1.4)+rect(2.5,2.5,16,9,1.4,ink)+rect(28,4,2,6,1,ink));
   }
-  function rangeText(days){return days===0?'12月16日  今天':'12月15日  昨天'}
   const heartDay=[62,64,60,60,58,59,60,65,61,64,62,67,70,68,80,74,86,96,79,82,70,74,72,null,null,68,71,70,75,73,76,70,79,82,74,78,88,76,82,81,77,74,72,78,80,69,75,71,73,70,72];
   const oxygenDay=[97,98,97,97,98,97,98,98,98,96,97,97,98,97,96,98,98,97,99,98,98,97,98,null,null,97,98,99,97,98,97,98,99,98,98,97,99,98,97,98,99,98,98,97,98,99,98,97,98,98,98];
   const stepDay=[0,0,0,0,0,0,260,660,970,430,200,80,780,360,420,1020,440];
@@ -81,7 +83,7 @@
     const n=day?(bars?24:72):s.period===1?7:31;
     const x=40,w=334,b=y+h,dx=w/n,toY=p=>y+(hi-p)/(hi-lo)*h;
     let parts='';
-    const tick=day?['00','06','12','18','24']:s.period===1?v.map((_,i)=>10-s.day+i):['1日','8日','15日','22日','31日'];
+    const tick=day?['00:00','06:00','12:00','18:00','24:00']:s.period===1?v.map((_,i)=>10-s.day+i):['1日','8日','15日','22日','31日'];
     if(sleep){
       parts+=text(40,y+20,'入睡',16,400,muted)+text(40,y+52,'00:00',24,600)
         +end(374,y+20,'醒来',16,400,muted)+end(374,y+52,s.day?'07:12':'06:48',24,600);
@@ -109,25 +111,9 @@
     }
     tick.forEach((a,i)=>{
       const tx=day?x+w*i/4:s.period===1?x+dx*(i+.5):x+dx*([0,7,14,21,30][i]+.5);
-      parts+=mid(tx,b+24,a,15,450,muted);
+      parts+=mid(tx,b+24,a,13,450,muted);
     });
     return parts;
-  }
-  function summary(s,m){
-    const a=series(s).filter(n=>n!=null);
-    if(s.period===0&&m.key==='sleep')return [['入睡时间','00:00'],['醒来时间',s.day?'07:12':'06:48']];
-    if(s.period===0&&m.key==='steps')return [['累计步数',value(m.key,a.reduce((n,v)=>n+v,0))+' 步'],['单小时最多',value(m.key,Math.max(...a))+' 步']];
-    const suffix=m.key==='sleep'?'':m.key==='oxygen'?'%':' '+m.unit;
-    return [['最低'+(m.key==='sleep'?'时长':''),value(m.key,Math.min(...a))+suffix],['最高'+(m.key==='sleep'?'时长':''),value(m.key,Math.max(...a))+suffix]];
-  }
-  function reading(s,m){
-    if(s.period){
-      const entries=series(s),avg=entries.reduce((a,b)=>a+b,0)/entries.length;
-      return [value(m.key,m.key==='sleep'?avg:Math.round(avg)),m.key==='sleep'?'':m.unit,'日均'];
-    }
-    const t=s.day?m.previous:m.now;
-    return [t.replace('%',''),m.key==='sleep'?'':m.unit,
-      m.key==='sleep'?'睡眠时长':s.day?'截至 23:40':'截至 16:40'];
   }
   function rows(s,m){
     const arr=series(s);
@@ -136,14 +122,227 @@
     if(m.key==='steps')return arr.map((n,i)=>[time(i*60)+' — '+time(Math.min((i+1)*60,s.day?1440:1000)),value(m.key,n)+' 步']).reverse();
     return arr.map((v,i)=>[time(i*20),v===null?'无记录':v+(m.key==='heart'?' 次/分':'%')]).reverse();
   }
+  // 两种入口共用同一份指标定义。没有采集样本的项目始终留空。
+  const capture={
+    sleep:{name:'睡眠',unit:'h'},
+    hrv:{name:'HRV',suffix:'(心率变异性)',unit:'ms'},
+    heart:{name:'心率',unit:'次/分钟',measure:true},
+    oxygen:{name:'血氧',unit:'%',measure:true},
+    glucose:{name:'血糖',suffix:'趋势',unit:'mmol/L',measure:true},
+    pressure:{name:'血压',suffix:'趋势',unit:'mmHg',measure:true},
+    steps:{name:'运动',unit:'步'}
+  };
+  const captureKeys=Object.keys(capture);
+  const glance=['sleep','glucose','oxygen','pressure','heart'];
+  const captureCard=(y,h)=>rect(11,y,392,h,16,white,'#d6d6d6');
+  const arrow=(x,y)=>dot(x,y,11,white,'#9b9b9b',1.2)+group(x,y,path('M-5 0H5 M1 -4L5 0 1 4',muted,1.5));
+  const captureIcon=(key,x,y,size)=>metricIcon(({pressure:'heart',heart:'checkedHeart',oxygen:'flame',glucose:'oxygen'})[key]||key,x,y,size);
+  const tile=(key,y)=>rect(24,y,66,66,15,paper,'#d0d0d0')+captureIcon(key,57,y+33,35);
+  const hasSamples=s=>s.device==='linked'||s.device==='offline'||(s.device==='empty'&&s.day===1);
+  function collection(s){
+    const home=s.page==='monitor',key=s.metric,info=capture[key],sample=metrics.find(m=>m.key===key);
+    const name=key==='steps'?'运动数据':info.name+(key==='hrv'?info.suffix:'');
+    const title=home?'监测':name;
+    const top=64,bottom=home?66:0,viewH=H-top-bottom;
+    const hits=[];
+    const hit=(x,y,w,h,title,change,fixed=false)=>hits.push({x,y,w,h,title,change,fixed});
+    const go=(page,extra={})=>({page,offset:0,sheet:false,period:0,day:0,...extra});
+    const toMetric=metric=>go('detail',{metric,source:'monitor'});
+    const present=hasSamples({...s,day:0});
+    const populated=!home&&sample&&hasSamples(s);
+    const readings=populated?series(s).filter(n=>n!=null):[];
+    const current=k=>present?metrics.find(m=>m.key===k)?.now:undefined;
+    let body='',chrome='',footer='';
+    const add=(...parts)=>body+=parts.join('');
+    chrome+=rect(0,0,W,top)+mid(W/2,40,title,21,650)+line(0,top-1,W,top-1);
+    if(!home){
+      chrome+=icon('left',26,32,22);
+      hit(0,3,58,57,'返回'+(s.source==='mine'?'我的':'监测'),go(s.source==='mine'?'mine':'monitor'),true);
+    }else{
+      const y=H-bottom;
+      footer+=rect(0,y,W,bottom)+line(0,y,W,y);
+      tabs.forEach(([id,label,glyph],i)=>{
+        const x=(i+.5)*W/5,active=id==='monitor';
+        if(active)footer+=rect(x-24,y+5,48,29,14.5,ink);
+        footer+=icon(glyph,x,y+19,23,active?white:muted)+mid(x,y+54,label,15,active?650:450,active?ink:muted);
+        hit(i*W/5,y,W/5,bottom,label,go(id),true);
+      });
+      chrome+=group(298,431,rect(0,0,145,46,23,white,'#777',1.2)+dot(23,23,18,paper,'#aaa')+
+        icon('service',23,23,21)+text(46,19,'AI健康管家',13,600)+text(46,36,'健康问题',12,400,muted));
+      hit(298,431,116,46,'打开问康',go('ask'),true);
+    }
+    function overview(){
+      glance.forEach((k,i)=>{
+        const x=47+80*i,v=current(k);
+        const label=k==='sleep'&&v?v.replace('时',':').replace('分',''):v||(k==='pressure'?'—/—':'—');
+        add(group(x,111,path('M-13 29.7 A32.5 32.5 0 1 1 13 29.7',ink,2.2)),
+          mid(x,117,label,19,600),captureIcon(k,x,141,18),mid(x,170,capture[k].name,15,500));
+        hit(x-39,72,78,108,'查看'+capture[k].name,toMetric(k));
+      });
+      add(text(12,210,'功能',19,650),captureCard(224,351),arrow(379,248),mid(207,291,'评分',19,550),
+        path('M96 434 A111 111 0 0 1 318 434','#dedede',10),
+        path('M96 434 A111 111 0 0 1 318 434',present?ink:'#bcbcbc',present?6:2),
+        group(188,348,path('M2 6 L11 14 19 2 27 14 36 6 32 24H6Z M7 29H31',ink,2.3)+dot(2,5,2)+dot(19,2,2)+dot(36,5,2)),
+        mid(207,440,present?'95':'—',64,650));
+      if(present){
+        add(mid(207,503,'昨晚睡眠 '+current('sleep')+'，',16,450),mid(207,529,'今天已走 '+current('steps')+' 步。',16,450));
+      }else if(s.device==='unbound'){
+        add(mid(207,496,'暂无已绑定的智能戒指',16,450,muted),rect(141,511,132,43,21,white,ink),mid(207,539,'绑定设备',16,550));
+        hit(141,511,132,43,'绑定设备',go('device',{source:'monitor'}));
+      }else add(mid(207,511,'今天暂无记录',16,450,muted));
+      let y=586;
+      for(const k of captureKeys){
+        const m=capture[k],v=current(k),h=k==='steps'?112:89;
+        add(captureCard(y,h),tile(k,y+(h-66)/2),text(111,y+32,m.name,18,600),arrow(379,y+23));
+        if(m.suffix)add(text(155,y+32,m.suffix,14,450,muted));
+        if(k==='sleep'){
+          const [hr,min]=v?v.replace('分','').split('时'):['—','—'];
+          add(text(111,y+69,hr,26,600),text(140,y+68,'h',14,500,muted),text(161,y+69,min,26,600),
+            text(202,y+68,'min',14,500,muted),text(245,y+67,v?'06:48':'无数据',13,400,muted));
+        }else if(k==='steps'){
+          add(text(111,y+77,v||'—',27,600),text(194,y+76,'步',14,450,muted),
+            text(248,y+64,'活动消耗',14,450,muted),end(379,y+64,'— 卡',14,500),
+            text(248,y+91,'等效距离',14,450,muted),end(379,y+91,'— km',14,500));
+        }else{
+          const val=v?v.replace('%',''):k==='pressure'?'—/—':'—';
+          const unitX=k==='pressure'?185:158;
+          add(text(111,y+69,val,26,600),text(unitX,y+55,m.unit,13,500,muted),
+            text(unitX,y+73,v?'16:40':'无数据',12,400,muted));
+        }
+        hit(11,y,392,h,'查看'+m.name+'详情',toMetric(k));
+        y+=h+11;
+      }
+      return y+5;
+    }
+    function summaryBlock(){
+      const y=75,glucose=key==='glucose',sleep=key==='sleep';
+      const h=key==='steps'?316:glucose?77:93;
+      add(captureCard(y,h));
+      if(key==='steps'){
+        add(tile('steps',y+16),text(107,y+43,s.day?'昨日活动':'今日活动',18,600),end(379,y+43,populated?'—':'0%',20,600),
+          rect(107,y+60,272,6,3,'#e2e2e2'),text(108,y+88,'0卡',14,400,muted),end(380,y+88,'400卡',14,400,muted));
+        const items=[['活动评分','—'],['活动消耗','— 卡'],['步数',populated?(s.day?sample.previous:sample.now)+' 步':'— 步'],['步行等效距离','— km']];
+        items.forEach(([label,val],i)=>{
+          const t=y+106+51*i;
+          add(line(24,t,390,t),text(25,t+32,label,16,500),end(359,t+32,val,16,550),icon('right',381,t+26,16,muted));
+        });
+      }else if(sleep){
+        add(text(24,y+25,'当日睡眠情况',16,600));
+        const total=populated?(s.day?sample.previous:sample.now):'—';
+        ['深睡','浅睡','睡眠时长','清醒次数'].forEach((label,i)=>{
+          const x=60+i*97;
+          add(mid(x,y+53,i===2?total:'—',16,600),mid(x,y+77,label,13,450,muted));
+        });
+      }else{
+        if(glucose)add(text(24,y+32,'—',23,600),text(24,y+58,'暂无血糖测量值',14,400,muted));
+        else{
+          const empty=key==='pressure'?'—/—':'—',unit=key==='heart'?'bpm':info.unit;
+          const latest=populated?(s.day?sample.previous:sample.now).replace('%',''):empty;
+          add(text(24,y+28,'当前',15,500),text(65,y+28,latest,21,650),text(key==='pressure'?123:100,y+28,unit,14,400,muted));
+          const stats=populated?[Math.round(readings.reduce((a,b)=>a+b,0)/readings.length),Math.max(...readings),Math.min(...readings)]:[empty,empty,empty];
+          ['平均','最高','最低'].forEach((label,i)=>{
+            const x=info.measure?60+i*98:79+i*127;
+            add(mid(x,y+55,stats[i],17,600),mid(x,y+78,label,13,450,muted));
+          });
+        }
+        if(info.measure){
+          const cy=y+h/2;
+          add(dot(358,cy,28,white,ink,1.4),mid(358,cy-2,info.name,13,550),mid(358,cy+15,'测量',13,550));
+        }
+      }
+      return y+h+11;
+    }
+    function plot(y){
+      add(captureCard(y,269));
+      ['日','周','月'].forEach((period,i)=>{
+        const x=34+i*43,active=i===s.period;
+        add(mid(x,y+34,period,16,active?650:450,active?ink:muted));
+        if(active)add(rect(x-8,y+41,16,3,1.5,ink));
+        hit(x-21,y+3,42,47,'按'+period+'查看',{period:i,offset:0,day:s.device==='empty'&&i?1:s.day});
+      });
+      const date=s.period===2?'2026/12':s.period===1?'12/'+pad(10-s.day)+' — 12/'+(16-s.day):'2026/12/'+(16-s.day);
+      add(end(362,y+34,date,15,500));
+      if(!s.period){
+        add(icon('left',240,y+28,16,s.day||s.device==='unbound'?'#bbb':ink),icon('right',381,y+28,16,s.day?ink:'#bbb'));
+        if(!s.day&&s.device!=='unbound')hit(216,y+5,44,46,'查看昨天',{day:1,offset:0});
+        if(s.day)hit(362,y+5,40,46,'回到今天',{day:0,offset:0});
+      }
+      if(populated)add(chart(s,y+70,157));
+      else{
+        for(let i=0;i<4;i++)add(line(34,y+70+i*52,380,y+70+i*52,'#e3e3e3',1,i===3?'':'4 5'));
+        add(mid(207,y+151,'暂无数据',15,400,muted));
+        const ticks=s.period===2?['1日','8日','15日','22日','31日']:s.period===1?Array.from({length:7},(_,i)=>10-s.day+i):['00:00','06:00','12:00','18:00','24:00'];
+        ticks.forEach((t,i)=>add(mid(44+i*326/(ticks.length-1),y+250,t,13,400,muted)));
+      }
+      return y+280;
+    }
+    function analysis(y){
+      const compact=key==='sleep';
+      add(captureCard(y,compact?80:136),text(24,y+31,'最新数据分析',17,600));
+      if(compact){
+        add(text(24,y+60,populated?'睡眠时长  '+(s.day?sample.previous:sample.now):'暂无可分析的数据',15,400,muted));
+        return y+91;
+      }
+      add(line(24,y+46,390,y+46),text(24,y+77,'评价',15,550),text(24,y+112,'建议',15,550));
+      if(populated){
+        add(rect(78,y+67,245,9,4.5,'#dedede'),rect(78,y+102,284,9,4.5,'#dedede'));
+      }else add(text(78,y+77,'暂无可分析的数据',15,400,muted),text(78,y+112,'—',15,400,muted));
+      return y+147;
+    }
+    function sleepBreakdown(y){
+      add(captureCard(y,558),dot(99,y+89,57,'none','#e5e5e5',13),
+        mid(99,y+89,'—',24,600),mid(99,y+111,'评分',13,450,muted));
+      ['深睡','浅睡','快速眼动'].forEach((label,i)=>{
+        const cy=y+53+i*36;
+        add(dot(200,cy,5,[ink,'#888','#ccc'][i]),text(214,cy+5,label,15,450),end(376,cy+5,'—',15,550));
+      });
+      add(line(24,y+175,390,y+175),text(24,y+210,'睡眠贡献因素',17,600));
+      ['总睡眠时间','效率','舒适度','快速眼动睡眠','深度睡眠','浅睡眠','时间安排'].forEach((label,i)=>{
+        const t=y+246+i*47;
+        add(text(24,t,label,15,450),end(380,t,!i&&populated?(s.day?sample.previous:sample.now):'—',15,550),rect(24,t+11,356,5,2.5,'#e6e6e6'));
+      });
+      return y+569;
+    }
+    function history(y){
+      const list=populated?rows(s,sample):[],start=s.offset||0,h=list.length?56+Math.min(5,list.length)*45:161;
+      add(captureCard(y,h),text(24,y+34,'历史记录',17,600));
+      if(!list.length)add(icon('notes',207,y+84,33,'#999'),mid(207,y+130,'无历史记录',15,400,muted));
+      if(list.length>5){
+        add(icon('left',273,y+28,18,start?ink:'#bbb'),mid(323,y+34,(1+start/5)+' / '+Math.ceil(list.length/5),15,450,muted),icon('right',375,y+28,18,start+5<list.length?ink:'#bbb'));
+        if(start)hit(250,y+3,46,46,'上一页记录',{offset:start-5});
+        if(start+5<list.length)hit(350,y+3,48,46,'下一页记录',{offset:start+5});
+      }
+      list.slice(start,start+5).forEach(([t,v],i)=>{
+        const r=y+51+i*45;
+        add(line(24,r,390,r),text(24,r+29,t,15,450,muted),end(382,r+29,v,16,550));
+      });
+      return y+h+16;
+    }
+    function detail(){
+      let y=analysis(plot(summaryBlock()));
+      if(key==='sleep')y=sleepBreakdown(y);
+      if(key==='heart'||key==='oxygen'){
+        add(captureCard(y,58),text(24,y+35,'指标解读',16,550),icon('right',378,y+29,18,muted));
+        y+=69;
+      }
+      return history(y);
+    }
+    const endY=Math.max(H-bottom,home?overview():detail()),bodyH=endY-top;
+    const wrap=(content,height=H,origin=0)=>'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 '+origin+' '+W+' '+height+'" width="'+W+'" height="'+height+'" font-family="PingFang SC, Microsoft YaHei, sans-serif" role="img" aria-label="'+title+'"><title>'+title+'</title>'+content+'</svg>';
+    const offset=Math.max(0,Math.min(s.scrollTop||0,bodyH-viewH));
+    const svg=wrap(rect(0,0,W,H,0,paper)+group(0,-offset,body)+chrome+footer);
+    const fullSvg=wrap(rect(0,0,W,endY+bottom,0,paper)+body+chrome+group(0,bodyH-viewH,footer),endY+bottom);
+    return {title,svg,fullSvg,hits,scroll:{top,bottom,bodyH,body:wrap(body,bodyH,top),fixed:wrap(chrome+footer)}};
+  }
   function draw(input={}){
-    const s={...initial,...input},m=metrics.find(q=>q.key===s.metric);
+    const s={...initial,...input};
+    if(s.page==='monitor'||s.page==='detail')return collection(s);
     let art=rect(0,0,W,H,0,paper),hits=[];
     const add=(...a)=>art+=a.join('');
     const hit=(x,y,w,h,title,change)=>hits.push({x,y,w,h,title,change});
-    const go=(page,extra={})=>({page,offset:0,sheet:false,...extra});
+    const go=(page,extra={})=>({page,offset:0,sheet:false,period:0,...extra});
 
-    const available=s.device==='linked'||s.device==='offline'||(s.device==='empty'&&s.day);
+    const available=hasSamples(s);
     function top(title,back,caption='返回'){
       add(rect(0,0,W,62),line(0,62,W,62),mid(207,40,title,23,650));
       if(back){
@@ -166,11 +365,6 @@
         hit(i*W/5,799,W/5,67,name,go(key,{period:0}));
       });
     }
-    function dateNav(y){
-      add(icon('left',93,y,21,s.day||s.device==='unbound'?'#bbb':ink),mid(207,y+6,rangeText(s.day),18,600),icon('right',321,y,21,s.day?ink:'#bbb'));
-      if(!s.day&&s.device!=='unbound')hit(65,y-23,55,46,'查看昨天',{day:1,offset:0});
-      if(s.day)hit(294,y-23,55,46,'回到今天',{day:0,offset:0});
-    }
     function ringRow(y){
       const bound=s.device!=='unbound',online=bound&&s.device!=='offline';
       add(card(y,82),ring(58,y+41,54),text(102,y+34,'智能戒指',19,650));
@@ -180,72 +374,6 @@
         add(text(102,y+61,s.device==='empty'?'今天暂无记录':'最近同步   12月16日 16:40',16,400,muted),icon('right',374,y+41,18));
       } else add(text(102,y+61,'未绑定',16,450,muted),end(355,y+47,'绑定设备',17,550),icon('right',374,y+41,18));
       hit(16,y,382,82,'智能戒指设备信息',go('device',{source:s.page}));
-    }
-    function plotBlock(y,detail){
-      const [val,unit,caption]=reading(s,m),title=s.period?m.name+'趋势':m.key==='sleep'?'睡眠时段':m.key==='steps'?'每小时步数':'24小时'+m.name;
-      add(card(y,detail?344:338),text(36,y+37,title,21,650));
-      if(!detail){
-        add(end(354,y+36,'详情',17,500),icon('right',370,y+30,17));
-        hit(16,y,382,338,'查看'+m.name+'详情',go('detail',{period:0}));
-      }else add(end(376,y+36,'智能戒指',16,450,muted));
-      const unitX=36+val.length*23-(val.includes(',')?10:0)+9;
-      add(text(36,y+93,val,m.key==='sleep'?32:40,650),text(unitX,y+91,unit,17,500),end(375,y+88,caption,16,450,muted));
-      add(chart(s,y+112,118),line(36,y+272,378,y+272));
-      const pairs=summary(s,m);
-      if(m.key==='sleep'&&!s.period){
-        add(icon('clock',48,y+306,21),text(68,y+312,'睡眠记录',17,450,muted),end(376,y+312,'1 段',18,600));
-      }else{
-        const stat=(n,x)=>{const [title,val]=pairs[n];add(mid(x,y+297,title,16,400,muted),mid(x,y+323,val,18,600))};
-        stat(0,112);stat(1,302);add(line(207,y+288,207,y+322));
-      }
-    }
-    function monitor(){
-      top('监测');ringRow(78);dateNav(190);
-      add(card(219,136));
-      metrics.forEach((q,i)=>{
-        const x=69+i*92,sel=q.key===s.metric;
-        add(dot(x,256,24,sel?ink:'#f2f2f2'),metricIcon(q.key,x,256,26,sel?white:ink),
-          mid(x,306,q.name,17,sel?650:450,sel?ink:muted),mid(x,332,available?(s.day?q.previous:q.now):'—',18,600));
-        if(sel)add(rect(x-16,350,32,4,2,ink));
-        hit(x-45,219,90,136,'切换至'+q.name,{metric:q.key});
-      });
-      if(available)plotBlock(372,false);
-      else{
-        add(card(372,338),text(36,411,'24小时'+m.name,21,650),metricIcon(m.key,207,489,46,'#777'),
-          mid(207,557,s.device==='unbound'?'暂无已绑定的智能戒指':'今天暂无'+m.name+'记录',19,600));
-        const unbound=s.device==='unbound',label=unbound?'绑定设备':'查看昨天';
-        add(rect(124,590,166,50,25,ink),mid(207,622,label,18,600,white));
-        hit(124,590,166,50,label,unbound?go('device',{source:'monitor'}):{day:1});
-      }
-      bottom('monitor');
-    }
-
-    function detail(){
-      top(m.name,go('monitor',{period:0}),'监测');
-      add(rect(16,78,382,50,15,'#e5e5e5'));
-      ['日','周','月'].forEach((label,i)=>{
-        const x=19+125.3*i;
-        if(i===s.period)add(rect(x,81,125,44,12,white,'#d2d2d2'));
-        add(mid(x+62.5,110,label,18,i===s.period?650:450,i===s.period?ink:muted));
-        hit(x,80,125,46,'按'+label+'查看',{period:i,offset:0,day:s.device==='empty'&&i?1:s.day});
-      });
-      if(!s.period)dateNav(160);
-      else add(mid(207,167,s.period===1?'12月'+(10-s.day)+'日 — 12月'+(16-s.day)+'日':'2026年12月',18,600));
-      if(!available){
-        add(card(192,340),mid(207,315,'今天暂无'+m.name+'记录',19,600),rect(124,351,166,50,25,ink),mid(207,383,'查看昨天',18,550,white));
-        hit(124,351,166,50,'查看昨天',{day:1,offset:0});return;
-      }
-      plotBlock(192,true);
-      const list=rows(s,m),start=s.offset||0;
-      add(card(552,60+Math.min(5,list.length)*46),text(36,589,s.period?'每日记录':'采集记录',20,650));
-      if(list.length>5){
-        add(icon('left',273,583,19,start?'#222':'#bbb'),mid(320,589,(1+start/5)+' / '+Math.ceil(list.length/5),16,450,muted),icon('right',368,583,19,start+5<list.length?ink:'#bbb'));
-        if(start)hit(248,557,49,48,'上一页记录',{offset:start-5});
-        if(start+5<list.length)hit(343,557,49,48,'下一页记录',{offset:start+5});
-      }
-      list.slice(start,start+5).forEach(([t,v],i)=>{
-        const y=611+i*46;add(line(36,y,378,y),text(36,y+29,t,17,450,muted),end(376,y+29,v,18,600));
-      });
     }
     function device(){
       top('智能戒指',go(s.source));
@@ -275,7 +403,7 @@
       add(card(531,177),text(36,568,'身体指征变化',20,650),end(355,567,'查看记录',16,500,muted),icon('right',371,561,17));
       metrics.forEach((q,i)=>{
         const x=69+i*92;add(metricIcon(q.key,x,609,24),mid(x,649,q.name,16,450,muted),mid(x,678,available?(s.day?q.previous:q.now):'—',18,600));
-        hit(x-45,581,90,120,'查看'+q.name,go('monitor',{metric:q.key}));
+        hit(x-45,581,90,120,'查看'+q.name,go('detail',{metric:q.key,source:'mine',day:0}));
       });
       hit(260,537,126,43,'查看监测记录',go('monitor'));bottom('mine');
     }
@@ -359,12 +487,12 @@
       }
       bottom(s.page);
     }
-    const pages={monitor,detail,device,mine,member,progress,report,ask:unchanged,check:unchanged,shop:unchanged};
+    const pages={device,mine,member,progress,report,ask:unchanged,check:unchanged,shop:unchanged};
     pages[s.page]();
-    const title=s.page==='detail'?m.name:s.page==='report'?reports[s.report][0]:labels[s.page];
+    const title=s.page==='report'?reports[s.report][0]:labels[s.page];
     return {title,hits,svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="PingFang SC, Microsoft YaHei, sans-serif" role="img" aria-label="${title}"><title>${title}</title>${art}</svg>`};
   }
-  const api={draw,initial,metrics,labels,width:W,height:H};
+  const api={draw,initial,metrics,capture,labels,width:W,height:H};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.PatientStudy=api;
 })(globalThis);

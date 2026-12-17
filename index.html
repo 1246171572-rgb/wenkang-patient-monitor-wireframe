@@ -10,10 +10,11 @@
 :root {font-family:"PingFang SC","Microsoft YaHei",sans-serif;color:#1b1b1b;background:#eee;--van-primary-color:#1b1b1b;--van-button-default-height:46px;--van-button-default-font-size:16px;--van-button-default-color:#181818}
 *{box-sizing:border-box}
 body{margin:0}button,a,select{font:inherit}a{color:#202020;text-underline-offset:4px}
-#study{display:grid;grid-template-columns:minmax(300px,334px) minmax(320px,414px);gap:clamp(40px,7vw,104px);align-items:center;justify-content:center;padding:26px 18px;min-height:100dvh}
-.panel{max-width:360px}h1{font-size:29px;line-height:1.4;margin:6px 0 12px;letter-spacing:.015em}
+#study{display:grid;grid-template-columns:minmax(300px,334px) minmax(300px,414px);gap:clamp(40px,7vw,104px);align-items:center;justify-content:center;padding:26px 18px;height:100dvh;min-height:0;overflow:hidden}
+.panel{max-width:360px;max-height:calc(100dvh - 52px);overflow-y:auto;overscroll-behavior:contain;padding-right:4px;scrollbar-width:thin}
+h1{font-size:29px;line-height:1.4;margin:6px 0 12px;letter-spacing:.015em}
 .kicker{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600;color:#515151}.kicker:before{content:"";width:21px;height:3px;background:#222}
-.links{display:flex;gap:26px;font-size:15px;margin:14px 0 22px}
+.links{display:flex;flex-wrap:wrap;gap:9px 18px;font-size:15px;margin:14px 0 22px}
 h2{margin:22px 0 10px;font-size:16px;font-weight:600}
 .navlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .navlist .van-button{border-radius:11px;white-space:nowrap;font-size:16px;font-weight:500;padding:0 8px;line-height:1.25;min-height:46px;height:auto;border-color:#dadada}
@@ -21,22 +22,35 @@ h2{margin:22px 0 10px;font-size:16px;font-weight:600}
 .pill{font-size:14px;opacity:.7;margin-right:7px;font-variant-numeric:tabular-nums}
 .settings{display:grid;gap:12px;margin-top:22px;border-top:1px solid #ccc;padding-top:18px}
 .settings label{display:flex;align-items:center;justify-content:space-between;font-size:16px}
+.settings input[type="checkbox"]{width:20px;height:20px;accent-color:#202020;cursor:pointer}
+.reset-btn{justify-self:start;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:1px solid #cbcbcb;border-radius:10px;background:#fff;color:#202020;font-size:15px;font-weight:500;cursor:pointer}
+.reset-btn:hover{background:#f7f7f7}
+.reset-btn:focus-visible{outline:3px solid #555;outline-offset:2px}
 select{padding:8px 10px;width:164px;min-height:44px;background:white;color:inherit;border:1px solid #cbcbcb;border-radius:10px}
 .note{font-size:15px;line-height:1.7;margin:16px 0;color:#505050}
 .hint{min-height:84px;border-left:3px solid #222;font-size:16px;line-height:1.65;margin:24px 0 0;padding:0 0 0 14px}
 .hint b{display:block;margin-bottom:3px}
-.stage{position:relative;width:min(100%,max(336px,calc((100dvh - 52px)*.47806)));max-width:414px;justify-self:center;aspect-ratio:414 / 866;border-radius:26px;box-shadow:0 0 0 2px #202020,0 18px 46px #00000012;background:white;overflow:hidden;isolation:isolate}
+.stage{position:relative;width:min(100%,414px,calc((100dvh - 52px)*.47806));justify-self:center;aspect-ratio:414 / 866;border-radius:26px;box-shadow:0 0 0 2px #202020,0 18px 46px #00000012;background:white;overflow:hidden;isolation:isolate}
 #drawing,#drawing svg{display:block;width:100%;height:100%}
+#drawing{position:absolute;inset:0;z-index:1;pointer-events:none}
+#areas{position:absolute;inset:0}
+.scroll-pane{position:absolute;left:0;right:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;background:#f5f5f5}
+.scroll-pane::-webkit-scrollbar{display:none}
+.scroll-page{position:relative}
+.scroll-page>svg{display:block;width:100%;height:auto}
+#areas>.hot{z-index:2}
 .hot{display:block;position:absolute;border:0;outline:0;cursor:pointer;background:transparent;border-radius:12px;color:transparent;padding:0;touch-action:manipulation}
 .hot:focus-visible,.hot:hover{box-shadow:inset 0 0 0 1.6px #333;background:rgba(25,25,25,.035)}
 .hot:focus-visible{outline:2px dashed #222;outline-offset:-4px}
 .hot:active{background:#0001}
+.stage.show-hits .hot{box-shadow:inset 0 0 0 1.5px rgba(25,25,25,.55);background:rgba(25,25,25,.035)}
+.stage.show-hits .hot:hover{background:rgba(25,25,25,.07)}
 a:focus-visible,button.van-button:focus-visible,select:focus-visible{outline:3px solid #555;outline-offset:2px}
 [hidden],[v-cloak]{display:none!important}
 @media(max-width:747px){
-  #study{display:flex;flex-direction:column;gap:24px;padding:0 0 26px;justify-content:flex-start}
+  #study{display:flex;flex-direction:column;gap:24px;padding:0 0 26px;justify-content:flex-start;height:auto;min-height:100dvh;overflow:visible}
   .stage{width:100%;border-radius:0;box-shadow:none;order:-1;flex:none}
-  .panel{width:100%;max-width:414px;padding:0 18px}.hint{min-height:0}
+  .panel{width:100%;max-width:414px;max-height:none;overflow:visible;padding:0 18px}.hint{min-height:0}
 }
 </style>
 </head>
@@ -45,22 +59,27 @@ a:focus-visible,button.van-button:focus-visible,select:focus-visible{outline:3px
   <aside class="panel">
     <div class="kicker">问康患者端 · 黑白线稿</div>
     <h1>监测与会员中心</h1>
-    <div class="links"><a href="监测与会员中心.png">查看主图</a><a href="会员中心与复盘.png">查看会员路径</a></div>
+    <div class="links"><a href="监测采集全页.png" target="_blank" rel="noopener">监测全图</a><a href="采集详情.png" target="_blank" rel="noopener">七项详情</a><a href="会员中心与复盘.png" target="_blank" rel="noopener">会员路径</a></div>
     <div id="controls" v-cloak>
       <div class="navlist" aria-label="线稿页面">
         <van-button v-for="(item,i) in pages" :key="item[0]" :class="{active:state.page===item[0]}" :aria-pressed="state.page===item[0]" @click="jump(item[0])"><span class="pill">{{'0'+(i+1)}}</span>{{item[1]}}</van-button>
       </div>
       <div class="settings">
+        <label v-if="state.page==='detail'">采集项目<select :value="state.metric" @change="jump('detail',{metric:$event.target.value})">
+          <option v-for="(item,key) in capture" :key="key" :value="key">{{item.name}}</option>
+        </select></label>
         <label>戒指状态<select :value="state.device" @change="switchDevice($event.target.value)">
           <option value="linked">已连接</option><option value="offline">未连接</option><option value="empty">今天无记录</option><option value="unbound">未绑定</option>
         </select></label>
         <label>会员中心<select :value="state.member?'has':'none'" @change="switchMember($event.target.value)">
           <option value="has">有执行记录</option><option value="none">无执行记录</option>
         </select></label>
+        <label class="switch-row"><span>显示可点击区域</span><input type="checkbox" v-model="showHits"></label>
+        <button type="button" class="reset-btn" @click="resetStudy">重置当前状态</button>
       </div>
       <div class="hint" aria-live="polite"><b>{{title}}</b>{{guidance}}</div>
     </div>
-    <p class="note">监测和会员中心可点击。其余模块仅示意入口位置。图中数值、设备状态和报告均为排版样本，未连接硬件。</p>
+    <p class="note">数值、设备状态和报告仅用于展示布局。测量按钮只标位置，未连接硬件。</p>
     <p class="note">知情同意书在线下签署。患者端隐藏养护入口，保留原设计。</p>
   </aside>
   <section class="stage" aria-label="患者端线稿">
@@ -73,11 +92,11 @@ a:focus-visible,button.van-button:focus-visible,select:focus-visible{outline:3px
 <script src="./vendor/vant.min.mjs"></script>
 <script>
 (()=>{
-  const {initial,draw,width,height}=PatientStudy;
+  const {initial,draw,width,height,capture}=PatientStudy;
   const pages=[['monitor','监测首页'],['detail','指标详情'],['mine','我的'],['member','会员中心'],['progress','执行情况'],['report','复盘报告']];
   const help={
-    monitor:'点圆形图标切换指标。点趋势卡查看日、周和月记录。点底部【我的】进入会员中心。',
-    detail:'切换日、周、月，查看所选指标的趋势。用记录右侧的箭头翻页。',
+    monitor:'点上方圆环或向上滑动查看七张采集卡。点击卡片进入详情。执行情况和复盘报告在【我的】→【会员中心】。',
+    detail:'点日、周、月切换趋势。向上滑动查看最新数据分析和历史记录。',
     device:'查看绑定状态、连接状态与最近同步时间。未绑定时仅展示绑定入口。',
     mine:'姓名卡下方保留健康资料、评估报告。点击右侧【会员中心】。',
     member:'上方查看执行进展和评价。下方按时间筛选复盘报告，点击任一报告查看。',
@@ -86,21 +105,41 @@ a:focus-visible,button.van-button:focus-visible,select:focus-visible{outline:3px
   };
   const stage=document.querySelector('.stage'),drawing=document.getElementById('drawing'),areas=document.getElementById('areas');
   const state={...initial};
-  let controls;
+  let controls,monitorScroll=0;
   function show(change={},resetFocus=false){
-    const focusIndex=Array.from(areas.children).indexOf(document.activeElement);
+    const focusIndex=Array.from(areas.querySelectorAll('button')).indexOf(document.activeElement);
+    const oldScroll=areas.querySelector('.scroll-pane')?.scrollTop||0;
+    if(state.page==='monitor')monitorScroll=oldScroll;
+    const returning=!resetFocus&&state.page==='detail'&&change.page==='monitor';
     const moving=change.page&&change.page!==state.page;
     Object.assign(state,change);
-    const {svg,hits,title}=draw(state);
-    drawing.innerHTML=svg;
+    const {svg,hits,title,scroll}=draw(state);
+    drawing.innerHTML=scroll?scroll.fixed:svg;
     areas.replaceChildren();
+    let track,pane;
+    if(scroll){
+      pane=document.createElement('div');
+      pane.className='scroll-pane';
+      pane.style.top=scroll.top/height*100+'%';
+      pane.style.bottom=scroll.bottom/height*100+'%';
+      track=document.createElement('div');
+      track.className='scroll-page';
+      track.innerHTML=scroll.body;
+      pane.appendChild(track);
+      areas.appendChild(pane);
+      pane.scrollTop=returning?monitorScroll:moving||resetFocus||change.page?0:oldScroll;
+    }
+    const buttons=[];
     for(const hit of hits){
+      const scrolls=scroll&&!hit.fixed;
+      const gridH=scrolls?scroll.bodyH:height,origin=scrolls?scroll.top:0;
       const b=document.createElement('button');
       b.className='hot';b.type='button';
       b.setAttribute('aria-label',hit.title);b.title=hit.title;
-      Object.assign(b.style,{left:hit.x/width*100+'%',top:hit.y/height*100+'%',width:hit.w/width*100+'%',height:hit.h/height*100+'%'});
+      Object.assign(b.style,{left:hit.x/width*100+'%',top:(hit.y-origin)/gridH*100+'%',width:hit.w/width*100+'%',height:hit.h/gridH*100+'%'});
       b.onclick=()=>show(hit.change);
-      areas.appendChild(b);
+      (scrolls?track:areas).appendChild(b);
+      buttons.push(b);
     }
     if(controls){
       controls.state={...state};controls.title=title;
@@ -108,15 +147,14 @@ a:focus-visible,button.van-button:focus-visible,select:focus-visible{outline:3px
     }
     if(focusIndex>=0&&!resetFocus){
       const index=moving||state.sheet?0:change.sheet===false&&state.page==='member'?Math.max(0,hits.findIndex(h=>h.change.sheet)):Math.min(focusIndex,hits.length-1);
-      areas.children[index]?.focus({preventScroll:true});
+      buttons[index]?.focus({preventScroll:true});
     }
     if(resetFocus&&matchMedia('(max-width:747px)').matches)stage.scrollIntoView({block:'start'});
   }
   function jump(page,extra={}){
-    const patch={page,offset:0,sheet:false,...extra};
+    const patch={page,offset:0,sheet:false,period:0,day:0,...extra};
     if(page==='detail'){
-      Object.assign(patch,{period:1,day:state.device==='empty'?1:0});
-      if(state.device==='unbound')patch.page='monitor';
+      patch.source='monitor';
     }
     if(page==='monitor')patch.period=0;
     if(!state.member&&(page==='progress'||page==='report'))patch.page='member';
@@ -125,16 +163,27 @@ a:focus-visible,button.van-button:focus-visible,select:focus-visible{outline:3px
   }
   if(window.Vue&&window.vant){
     const app=Vue.createApp({
-      data:()=>({state:{...state},title:'',guidance:'',pages}),
-      methods:{jump,switchDevice:device=>jump('monitor',{device,day:0}),switchMember:k=>jump('member',{member:k==='has',range:0})}
+      data:()=>({state:{...state},title:'',guidance:'',pages,capture,showHits:false}),
+      watch:{showHits(value){stage.classList.toggle('show-hits',!!value)}},
+      methods:{
+        jump,
+        resetStudy(){
+          Object.assign(state,initial);
+          if(controls)controls.showHits=false;
+          stage.classList.remove('show-hits');
+          show({...initial},true);
+        },
+        switchDevice:device=>jump('monitor',{device,day:0}),
+        switchMember:k=>jump('member',{member:k==='has',range:0})
+      }
     });
     app.use(vant.Button);controls=app.mount('#controls');
   }
   document.addEventListener('keydown',e=>{
     if(e.key!=='Escape')return;
     if(state.sheet){show({sheet:false});return}
-    const parent={detail:'monitor',member:'mine',progress:'member',report:'member',device:state.source}[state.page];
-    if(parent)show({page:parent,period:0,offset:0});
+    const parent={detail:state.source==='mine'?'mine':'monitor',member:'mine',progress:'member',report:'member',device:state.source}[state.page];
+    if(parent)show({page:parent,period:0,offset:0,day:0});
   });
   show();
 })();
